@@ -1,33 +1,307 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AfterClass</title>
+    <title>After-School Lessons</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .lesson-card {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .lesson-card i {
+            font-size: 40px;
+            color: #4CAF50;
+        }
+        .sort-controls {
+            margin: 20px 0;
+        }
+        .sort-controls select {
+            margin: 0 5px;
+            padding: 5px;
+        }
+        .cart-btn {
+            margin: 10px 0;
+            padding: 10px 20px;
+        }
+        .checkout-form input {
+            margin: 5px 0;
+            padding: 5px;
+            width: 200px;
+        }
+        .order-confirmed {
+            color: green;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+    </style>
 </head>
 <body>
-
     <div id="app">
-        <h1>{{ sitename }}</h1>
-        <p>{{ message }}</p>
+        <div v-if="showProduct">
+            <h1 v-text="sitename"></h1>
+
+            <button @click="toggleCheckout" v-bind:disabled="cart.length === 0" class="cart-btn">
+                <i class="fa fa-shopping-cart" aria-hidden="true"></i> Checkout ({{cartItemCount}})
+            </button>
+
+            <div class="sort-controls">
+                <label>Sort by:</label>
+                <select v-model="sortType">
+                    <option value="topic">Subject</option>
+                    <option value="location">Location</option>
+                    <option value="price">Price</option>
+                    <option value="space">Spaces</option>
+                </select>
+                <label>Order:</label>
+                <select v-model="sortOrder">
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                </select>
+            </div>
+
+            <div v-for="lesson in sortedLessons" class="lesson-card">
+                <div v-if="lesson.icon">
+                    <i v-bind:class="lesson.icon" aria-hidden="true"></i>
+                </div>
+                <h2 v-text="lesson.topic"></h2>
+                <p><strong>Location:</strong> {{lesson.location}}</p>
+                <p><strong>Price:</strong> £{{lesson.price}}</p>
+                <p><strong>Spaces available:</strong> {{lesson.space}}</p>
+                <button
+                    v-on:click="addToCart(lesson)"
+                    v-bind:disabled="lesson.space === 0">
+                    Add to Cart
+                </button>
+            </div>
+        </div>
+
+        <div v-else>
+            <h1>Shopping Cart</h1>
+            <button @click="toggleCheckout">Return to Lessons</button>
+
+            <div v-if="cart.length > 0">
+                <h2>Your Cart</h2>
+                <div v-for="lesson in cartLessons">
+                    <p>
+                        <strong>{{lesson.topic}}</strong> - £{{lesson.price}}
+                        <button @click="removeFromCart(lesson)">Remove</button>
+                    </p>
+                </div>
+
+                <h2>Checkout</h2>
+                <div class="checkout-form">
+                    <p>
+                        Title:
+                        <select v-model="order.title">
+                            <option v-for="title in titles">{{title}}</option>
+                        </select>
+                    </p>
+                    <p>
+                        First Name:
+                        <input v-model="order.firstName" type="text">
+                    </p>
+                    <p>
+                        Last Name:
+                        <input v-model="order.lastName" type="text">
+                    </p>
+                    <p>
+                        Phone Number:
+                        <input v-model="order.telephone" type="text">
+                    </p>
+                    <p v-if="nameError" style="color: red;">Name must contain only letters</p>
+                    <p v-if="phoneError" style="color: red;">Phone must contain only numbers</p>
+
+                    <button
+                        @click="placeOrder"
+                        v-bind:disabled="!canCheckout">
+                        Confirm Order
+                    </button>
+
+                    <div v-if="orderConfirmed" class="order-confirmed">
+                        Order confirmed! Thank you {{order.title}} {{order.firstName}}.
+                    </div>
+                </div>
+            </div>
+            <div v-else>
+                <p>Your cart is empty.</p>
+            </div>
+        </div>
     </div>
 
     <script type="module">
-        const { createApp } = Vue;
-
+        const { createApp } = Vue
+        const BASE_URL = "https://m01029645-backend.onrender.com"
         const app = createApp({
             data() {
                 return {
-                    sitename: "AfterClass",
-                    message: "Welcome to our after-school activities!"
+                    sitename: "After-School Activities",
+                    lessons: [],
+                    cart: [],
+                    showProduct: true,
+                    sortType: "topic",
+                    sortOrder: "asc",
+                    order: {
+                        title: "Mr",
+                        firstName: "",
+                        lastName: "",
+                        telephone: ""
+                    },
+                    titles: ["Mr", "Mrs", "Ms", "Miss", "Dr", "Mx"],
+                    orderConfirmed: false
+                }
+            },
+            computed: {
+                cartItemCount: function () {
+                    return this.cart.length;
+                },
+                sortedLessons: function () {
+                    function compare(a, b) {
+                        let valA, valB
+                        if (this.sortType === "topic") {
+                            valA = a.topic.toLowerCase()
+                            valB = b.topic.toLowerCase()
+                        } else if (this.sortType === "location") {
+                            valA = a.location.toLowerCase()
+                            valB = b.location.toLowerCase()
+                        } else {
+                            valA = a[this.sortType]
+                            valB = b[this.sortType]
+                        }
+
+                        if (valA > valB) return this.sortOrder === "asc" ? 1 : -1
+                        if (valA < valB) return this.sortOrder === "asc" ? -1 : 1
+                        return 0
+                    }
+                    return this.lessons.slice().sort(compare)
+                }.bind(this),
+                cartLessons: function () {
+                    let result = []
+                    for (let i = 0; i < this.cart.length; i++) {
+                        let id = this.cart[i]
+                        let lesson = this.lessons.find(l => l._id === id)
+                        if (lesson) {
+                            let existing = result.find(l => l._id === id)
+                            if (existing) {
+                                existing.count = (existing.count || 1) + 1
+                            } else {
+                                result.push(Object.assign({}, lesson, { count: 1 }))
+                            }
+                        }
+                    }
+                    return result
+                },
+                nameValid: function () {
+                    return /^[A-Za-z\s]+$/.test(this.order.firstName) &&
+                           /^[A-Za-z\s]+$/.test(this.order.lastName) &&
+                           this.order.firstName.length > 0 &&
+                           this.order.lastName.length > 0
+                },
+                phoneValid: function () {
+                    return /^[0-9\s]+$/.test(this.order.telephone) &&
+                           this.order.telephone.length > 0
+                },
+                canCheckout: function () {
+                    return this.nameValid && this.phoneValid
+                },
+                nameError: function () {
+                    return this.order.firstName.length > 0 || this.order.lastName.length > 0
+                        ? !this.nameValid
+                        : false
+                },
+                phoneError: function () {
+                    return this.order.telephone.length > 0 ? !this.phoneValid : false
+                }
+            },
+            created() {
+                this.fetchData()
+            },
+            methods: {
+                async fetchData() {
+                    const url = BASE_URL + "/lessons"
+                    let response = await fetch(url)
+                    this.lessons = await response.json()
+                },
+                addToCart(lesson) {
+                    if (lesson.space > 0) {
+                        this.cart.push(lesson._id)
+                        lesson.space = lesson.space - 1
+                    }
+                },
+                removeFromCart(lesson) {
+                    let index = this.cart.indexOf(lesson._id)
+                    if (index > -1) {
+                        this.cart.splice(index, 1)
+                        lesson.space = lesson.space + 1
+                    }
+                },
+                toggleCheckout() {
+                    this.showProduct = this.showProduct ? false : true
+                    this.orderConfirmed = false
+                },
+                async placeOrder() {
+                    const orderData = {
+                        title: this.order.title,
+                        firstName: this.order.firstName,
+                        lastName: this.order.lastName,
+                        telephone: this.order.telephone,
+                        cart: this.cart
+                    }
+
+                    // Save order to database
+                    const postUrl = BASE_URL + "/orders"
+                    const postOptions = {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(orderData)
+                    }
+                    await fetch(postUrl, postOptions)
+
+                    // Update available spaces for each lesson
+                    for (let i = 0; i < this.cart.length; i++) {
+                        let lesson = this.lessons.find(l => l._id === this.cart[i])
+                        if (lesson) {
+                            let newSpace = lesson.space
+                            let putUrl = BASE_URL + "/lessons/" + lesson._id
+                            let putOptions = {
+                                method: 'PUT',
+                                headers: {
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({ space: newSpace })
+                            }
+                            await fetch(putUrl, putOptions)
+                        }
+                    }
+
+                    // Clear cart and reset order form
+                    this.cart = []
+                    this.order = {
+                        title: "Mr",
+                        firstName: "",
+                        lastName: "",
+                        telephone: ""
+                    }
+                    this.orderConfirmed = true
+
+                    // Refresh lesson data from server
+                    this.fetchData()
                 }
             }
-        });
-
-        app.mount("#app");
+        })
+        app.mount('#app')
     </script>
-
 </body>
 </html>
