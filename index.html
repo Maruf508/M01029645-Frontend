@@ -91,8 +91,15 @@
                 <h2>Your Cart</h2>
                 <div v-for="lesson in cartLessons">
                     <p>
-                        <strong>{{lesson.topic}}</strong> - £{{lesson.price}}
-                        <button @click="removeFromCart(lesson)">Remove</button>
+                        <strong>{{lesson.topic}}</strong>
+- £{{lesson.price}}
+
+<p>Quantity: {{lesson.count}}</p>
+<p>Subtotal: £{{lesson.price * lesson.count}}</p>
+
+<button @click="removeFromCart(lesson)">
+    Remove
+</button>
                     </p>
                 </div>
                 <h2>Checkout</h2>
@@ -239,13 +246,20 @@
                     }
                 },
                 removeFromCart(lesson) {
-                    let index = this.cart.indexOf(lesson._id)
-                    if (index > -1) {
-                        this.cart.splice(index, 1)
-                        lesson.space = lesson.space + 1
-                    }
-                },
-                toggleCheckout() {
+    let index = this.cart.indexOf(lesson._id);
+
+    if (index > -1) {
+        this.cart.splice(index, 1);
+
+        let originalLesson = this.lessons.find(
+            l => l._id === lesson._id
+        );
+
+        if (originalLesson) {
+            originalLesson.space++;
+        }
+    }
+},                toggleCheckout() {
                     this.showProduct = this.showProduct ? false : true
                     this.orderConfirmed = false
                 },
