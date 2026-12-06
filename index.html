@@ -48,6 +48,14 @@
 </head>
 <body>
     <div id="app">
+        <div v-if="orderConfirmed" class="order-confirmed">
+    <i class="fa fa-check-circle"></i>
+    Order confirmed! Thank you for your booking.
+        </div>
+
+        <p v-if="orderError" style="color: red;">
+    {{orderError}}
+        </p>
         <div v-if="showProduct">
             <h1 v-text="sitename"></h1>
             <button @click="toggleCheckout" v-bind:disabled="cart.length === 0" class="cart-btn">
@@ -85,22 +93,20 @@
         </div>
         <div v-else>
             <h1>Shopping Cart</h1>
-            <button @click="toggleCheckout">Return to Lessons</button>
+            <button @click="toggleCheckout"
+        :disabled="orderSubmitting">
+    Return to Lessons
+        </button>
 
             <div v-if="cart.length > 0">
                 <h2>Your Cart</h2>
                 <div v-for="lesson in cartLessons">
-                    <p>
-                        <strong>{{lesson.topic}}</strong>
-- £{{lesson.price}}
-
-<p>Quantity: {{lesson.count}}</p>
-<p>Subtotal: £{{lesson.price * lesson.count}}</p>
-
-<button @click="removeFromCart(lesson)">
-    Remove
-</button>
-                    </p>
+                    <p><strong>{{lesson.topic}}</strong> - £{{lesson.price}}</p>
+                    <p>Quantity: {{lesson.count}}</p>
+                    <p>Subtotal: £{{lesson.price * lesson.count}}</p>
+                    <button @click="removeFromCart(lesson)" :disabled="orderSubmitting">
+                        Remove
+                    </button>
                 </div>
                 <h2>Checkout</h2>
                 <div class="checkout-form">
@@ -129,9 +135,6 @@
                         v-bind:disabled="!canCheckout">
                         Confirm Order
                     </button>
-                    <div v-if="orderConfirmed" class="order-confirmed">
-                        Order confirmed! Thank you {{order.title}} {{order.firstName}}.
-                    </div>
                 </div>
             </div>
             <div v-else>
@@ -160,7 +163,10 @@
                         telephone: ""
                     },
                     titles: ["Mr", "Mrs", "Ms", "Miss", "Dr", "Mx"],
-                    orderConfirmed: false
+                    orderConfirmed: false,
+                    orderSubmitting: false,
+                    orderNeedsCheck: false,
+                    orderError: ""
                 }
             },
             computed: {
@@ -211,8 +217,10 @@
         canCheckout: function () {
     return this.nameValid &&
            this.phoneValid &&
-           this.cart.length > 0;
-        },
+           this.cart.length > 0 &&
+           !this.orderSubmitting &&
+           !this.orderNeedsCheck;
+                },
                 nameError: function () {
                     return this.order.firstName.length > 0 || this.order.lastName.length > 0
                         ? !this.nameValid
@@ -264,52 +272,94 @@
                     this.showProduct = this.showProduct ? false : true
                     this.orderConfirmed = false
                 },
-                async placeOrder() {
-                    const orderData = {
-                        title: this.order.title,
-                        firstName: this.order.firstName,
-                        lastName: this.order.lastName,
-                        telephone: this.order.telephone,
-                        cart: this.cart
-                    }
-                    // Save order to database
-                    const postUrl = BASE_URL + "/orders"
-                    const postOptions = {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify(orderData)
-                    }
-                    await fetch(postUrl, postOptions)
-                    // Update available spaces for each lesson
-                    for (let i = 0; i < this.cart.length; i++) {
-                        let lesson = this.lessons.find(l => l._id === this.cart[i])
-                        if (lesson) {
-                            let newSpace = lesson.space
-                            let putUrl = BASE_URL + "/lessons/" + lesson._id
-                            let putOptions = {
-                                method: 'PUT',
-                                headers: {
-                                    'Content-Type': 'application/json'
-                                },
-                                body: JSON.stringify({ space: newSpace })
-                            }
-                            await fetch(putUrl, putOptions)
-                        }
-                    }
-                    // Clear cart and reset order form
-                    this.cart = []
-                    this.order = {
-                        title: "Mr",
-                        firstName: "",
-                        lastName: "",
-                        telephone: ""
-                    }
-                    this.orderConfirmed = true
-                    // Refresh lesson data from server
-                    this.fetchData()
+async placeOrder() {
+    if (!this.canCheckout) {
+        return;
+    }
+
+    this.orderSubmitting = true;
+    this.orderError = "";
+    this.orderConfirmed = false;
+
+    const orderData = {
+        title: this.order.title,
+        firstName: this.order.firstName,
+        lastName: this.order.lastName,
+        telephone: this.order.telephone,
+        cart: this.cart.slice(),
+        numberOfSpaces: this.cart.length
+    };
+
+    try {
+        // Save order to MongoDB
+        let response = await fetch(BASE_URL + "/orders", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(orderData)
+        });
+
+        if (!response.ok) {
+            throw new Error("Order request failed");
+        }
+
+        let result = await response.json();
+
+        if (!result.acknowledged) {
+            throw new Error("Order was not acknowledged");
+        }
+
+        // Update available spaces for each lesson
+        for (let lesson of this.cartLessons) {
+            let updateResponse = await fetch(
+                BASE_URL + "/lessons/" + lesson._id,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        space: lesson.space
+                    })
                 }
+            );
+
+            if (!updateResponse.ok) {
+                throw new Error("Could not update lesson spaces");
+            }
+
+            let updateResult = await updateResponse.json();
+
+            if (updateResult.matchedCount !== 1) {
+                throw new Error("Lesson was not found");
+            }
+        }
+
+        // Clear cart and customer details
+        this.cart = [];
+
+        this.order = {
+            title: "Mr",
+            firstName: "",
+            lastName: "",
+            telephone: ""
+        };
+
+        this.showProduct = true;
+        this.orderConfirmed = true;
+
+        await this.fetchData();
+
+    } catch (err) {
+        console.error(err);
+        this.orderNeedsCheck = true;
+        this.orderError =
+            "Checkout could not be completed. Check the database before retrying.";
+    } finally {
+        this.orderSubmitting = false;
+    }
+}
             }
         })
         app.mount('#app')
