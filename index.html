@@ -95,7 +95,18 @@
     {{searchError}}
 </p>
 
-<p v-if="sortedLessons.length === 0 && searchIds !== null">
+<div class="sort-controls">
+                <label for="teacher">Teacher:</label>
+                <select id="teacher" v-model="selectedTeacherId">
+                    <option value="">All teachers</option>
+                    <option v-for="teacher in teachers" :key="teacher._id"
+                            :value="teacher._id">
+                        {{teacher.firstName}} {{teacher.lastName}}
+                    </option>
+                </select>
+            </div>
+            <p v-if="teacherError" style="color: red;">{{teacherError}}</p>
+            <p v-if="sortedLessons.length === 0 && (searchIds !== null || selectedTeacherId)">
     No matching lessons found.
             </p>
             <div class="sort-controls">
@@ -188,6 +199,9 @@
                 return {
                     sitename: "After-School Activities",
                     lessons: [],
+                    teachers: [],
+                    selectedTeacherId: "",
+                    teacherError: "",
                     searchText: "",
                     searchIds: null,
                     searchError: "",
@@ -235,6 +249,13 @@ if (this.searchIds !== null) {
     );
 }
 
+if (this.selectedTeacherId !== "") {
+    let teacher = this.teachers.find(t => t._id === this.selectedTeacherId);
+    if (teacher) {
+        results = results.filter(lesson => teacher.lessonIDs.includes(lesson._id));
+    }
+}
+
 return results.sort(compare);
                 },
                 cartLessons: function () {
@@ -278,9 +299,23 @@ return results.sort(compare);
                 }
             },
             created() {
-                this.fetchData()
+                this.fetchData();
+                this.fetchTeachers();
             },
             methods: {
+                async fetchTeachers() {
+                    try {
+                        let response = await fetch(BASE_URL + "/teachers");
+                        if (!response.ok) {
+                            throw new Error("Could not load teachers");
+                        }
+                        this.teachers = await response.json();
+                        this.teacherError = "";
+                    } catch (err) {
+                        console.error(err);
+                        this.teacherError = "Could not load teachers.";
+                    }
+                },
                 async searchLessons() {
     try {
         this.searchError = "";
