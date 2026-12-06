@@ -9,10 +9,17 @@ AfterClass is a full-stack web application that allows users to browse, search, 
 
 ## Project Links
 
-- Frontend GitHub Repository: https://github.com/Maruf508/M01029645-Frontend
-- Live Frontend: https://maruf508.github.io/M01029645-Frontend/
-- Backend GitHub Repository: https://github.com/Maruf508/M01029645-Backend
-- Live Backend API: https://m01029645-backend.onrender.com/lessons
+Frontend GitHub Repository:
+https://github.com/Maruf508/M01029645-Frontend
+
+Frontend GitHub Pages:
+https://maruf508.github.io/M01029645-Frontend/
+
+Backend GitHub Repository:
+https://github.com/Maruf508/M01029645-Backend
+
+Backend Render API:
+https://m01029645-backend.onrender.com/lessons
 
 ## Technologies Used
 
