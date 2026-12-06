@@ -50,11 +50,9 @@
     <div id="app">
         <div v-if="showProduct">
             <h1 v-text="sitename"></h1>
-
             <button @click="toggleCheckout" v-bind:disabled="cart.length === 0" class="cart-btn">
                 <i class="fa fa-shopping-cart" aria-hidden="true"></i> Checkout ({{cartItemCount}})
             </button>
-
             <div class="sort-controls">
                 <label>Sort by:</label>
                 <select v-model="sortType">
@@ -69,7 +67,7 @@
                     <option value="desc">Descending</option>
                 </select>
             </div>
-
+            <p v-if="fetchError" style="color: red;">{{fetchError}}</p>
             <div v-for="lesson in sortedLessons" class="lesson-card">
                 <div v-if="lesson.icon">
                     <i v-bind:class="lesson.icon" aria-hidden="true"></i>
@@ -85,7 +83,6 @@
                 </button>
             </div>
         </div>
-
         <div v-else>
             <h1>Shopping Cart</h1>
             <button @click="toggleCheckout">Return to Lessons</button>
@@ -98,7 +95,6 @@
                         <button @click="removeFromCart(lesson)">Remove</button>
                     </p>
                 </div>
-
                 <h2>Checkout</h2>
                 <div class="checkout-form">
                     <p>
@@ -121,13 +117,11 @@
                     </p>
                     <p v-if="nameError" style="color: red;">Name must contain only letters</p>
                     <p v-if="phoneError" style="color: red;">Phone must contain only numbers</p>
-
                     <button
                         @click="placeOrder"
                         v-bind:disabled="!canCheckout">
                         Confirm Order
                     </button>
-
                     <div v-if="orderConfirmed" class="order-confirmed">
                         Order confirmed! Thank you {{order.title}} {{order.firstName}}.
                     </div>
@@ -141,13 +135,13 @@
 
     <script type="module">
         const { createApp } = Vue
-        const BASE_URL = "https://m01029645-backend.onrender.com"
-
+        const BASE_URL = "http://localhost:3001"
         const app = createApp({
             data() {
                 return {
                     sitename: "After-School Activities",
                     lessons: [],
+                    fetchError: "",
                     cart: [],
                     showProduct: true,
                     sortType: "topic",
@@ -167,25 +161,21 @@
                     return this.cart.length;
                 },
                 sortedLessons: function () {
+                    let sortType = this.sortType;
+                    let sortOrder = this.sortOrder;
                     function compare(a, b) {
-                        let valA, valB
-                        if (this.sortType === "topic") {
-                            valA = a.topic.toLowerCase()
-                            valB = b.topic.toLowerCase()
-                        } else if (this.sortType === "location") {
-                            valA = a.location.toLowerCase()
-                            valB = b.location.toLowerCase()
-                        } else {
-                            valA = a[this.sortType]
-                            valB = b[this.sortType]
+                        let valA = a[sortType];
+                        let valB = b[sortType];
+                        if (sortType === "topic" || sortType === "location") {
+                            valA = valA.toLowerCase();
+                            valB = valB.toLowerCase();
                         }
-
-                        if (valA > valB) return this.sortOrder === "asc" ? 1 : -1
-                        if (valA < valB) return this.sortOrder === "asc" ? -1 : 1
-                        return 0
+                        if (valA > valB) return sortOrder === "asc" ? 1 : -1;
+                        if (valA < valB) return sortOrder === "asc" ? -1 : 1;
+                        return 0;
                     }
-                    return this.lessons.slice().sort(compare)
-                }.bind(this),
+                    return this.lessons.slice().sort(compare);
+                },
                 cartLessons: function () {
                     let result = []
                     for (let i = 0; i < this.cart.length; i++) {
@@ -229,9 +219,18 @@
             },
             methods: {
                 async fetchData() {
-                    const url = BASE_URL + "/lessons"
-                    let response = await fetch(url)
-                    this.lessons = await response.json()
+                    try {
+                        const url = BASE_URL + "/lessons";
+                        let response = await fetch(url);
+                        if (!response.ok) {
+                            throw new Error("HTTP " + response.status);
+                        }
+                        this.lessons = await response.json();
+                        this.fetchError = "";
+                    } catch (err) {
+                        this.fetchError = "Could not load lessons. Check that the backend is running.";
+                        console.error(err);
+                    }
                 },
                 addToCart(lesson) {
                     if (lesson.space > 0) {
@@ -258,7 +257,6 @@
                         telephone: this.order.telephone,
                         cart: this.cart
                     }
-
                     // Save order to database
                     const postUrl = BASE_URL + "/orders"
                     const postOptions = {
@@ -269,7 +267,6 @@
                         body: JSON.stringify(orderData)
                     }
                     await fetch(postUrl, postOptions)
-
                     // Update available spaces for each lesson
                     for (let i = 0; i < this.cart.length; i++) {
                         let lesson = this.lessons.find(l => l._id === this.cart[i])
@@ -286,7 +283,6 @@
                             await fetch(putUrl, putOptions)
                         }
                     }
-
                     // Clear cart and reset order form
                     this.cart = []
                     this.order = {
@@ -296,7 +292,6 @@
                         telephone: ""
                     }
                     this.orderConfirmed = true
-
                     // Refresh lesson data from server
                     this.fetchData()
                 }
