@@ -199,19 +199,20 @@
                     }
                     return result
                 },
-                nameValid: function () {
-                    return /^[A-Za-z\s]+$/.test(this.order.firstName) &&
-                           /^[A-Za-z\s]+$/.test(this.order.lastName) &&
-                           this.order.firstName.length > 0 &&
-                           this.order.lastName.length > 0
-                },
-                phoneValid: function () {
-                    return /^[0-9\s]+$/.test(this.order.telephone) &&
-                           this.order.telephone.length > 0
-                },
-                canCheckout: function () {
-                    return this.nameValid && this.phoneValid
-                },
+              nameValid: function () {
+    return /^[A-Za-z]+$/.test(this.order.firstName) &&
+           /^[A-Za-z]+$/.test(this.order.lastName);
+            },
+
+            phoneValid: function () {
+    return /^[0-9]+$/.test(this.order.telephone);
+        },
+
+        canCheckout: function () {
+    return this.nameValid &&
+           this.phoneValid &&
+           this.cart.length > 0;
+        },
                 nameError: function () {
                     return this.order.firstName.length > 0 || this.order.lastName.length > 0
                         ? !this.nameValid
