@@ -23,6 +23,21 @@
             font-size: 40px;
             color: #4CAF50;
         }
+        .search-controls {
+    margin: 20px 0;
+}
+
+.search-controls input {
+    padding: 10px;
+    width: 250px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.search-controls button {
+    padding: 10px 15px;
+    cursor: pointer;
+}
         .sort-controls {
             margin: 20px 0;
         }
@@ -61,6 +76,28 @@
             <button @click="toggleCheckout" v-bind:disabled="cart.length === 0" class="cart-btn">
                 <i class="fa fa-shopping-cart" aria-hidden="true"></i> Checkout ({{cartItemCount}})
             </button>
+            <form @submit.prevent="searchLessons" class="search-controls">
+    <input
+        type="text"
+        v-model="searchText"
+        placeholder="Search lessons...">
+
+    <button type="submit">
+        <i class="fa fa-search"></i> Search
+    </button>
+
+    <button type="button" @click="clearSearch">
+        Clear
+    </button>
+</form>
+
+<p v-if="searchError" style="color: red;">
+    {{searchError}}
+</p>
+
+<p v-if="sortedLessons.length === 0 && searchIds !== null">
+    No matching lessons found.
+            </p>
             <div class="sort-controls">
                 <label>Sort by:</label>
                 <select v-model="sortType">
@@ -76,7 +113,7 @@
                 </select>
             </div>
             <p v-if="fetchError" style="color: red;">{{fetchError}}</p>
-            <div v-for="lesson in sortedLessons" class="lesson-card">
+            <div v-for="lesson in sortedLessons" :key="lesson._id" class="lesson-card">
                 <div v-if="lesson.icon">
                     <i v-bind:class="lesson.icon" aria-hidden="true"></i>
                 </div>
@@ -100,7 +137,7 @@
 
             <div v-if="cart.length > 0">
                 <h2>Your Cart</h2>
-                <div v-for="lesson in cartLessons">
+                <div v-for="lesson in cartLessons" :key="lesson._id">
                     <p><strong>{{lesson.topic}}</strong> - £{{lesson.price}}</p>
                     <p>Quantity: {{lesson.count}}</p>
                     <p>Subtotal: £{{lesson.price * lesson.count}}</p>
@@ -151,6 +188,9 @@
                 return {
                     sitename: "After-School Activities",
                     lessons: [],
+                    searchText: "",
+                    searchIds: null,
+                    searchError: "",
                     fetchError: "",
                     cart: [],
                     showProduct: true,
@@ -187,7 +227,15 @@
                         if (valA < valB) return sortOrder === "asc" ? -1 : 1;
                         return 0;
                     }
-                    return this.lessons.slice().sort(compare);
+                    let results = this.lessons.slice();
+
+if (this.searchIds !== null) {
+    results = results.filter(lesson =>
+        this.searchIds.includes(lesson._id)
+    );
+}
+
+return results.sort(compare);
                 },
                 cartLessons: function () {
                     let result = []
@@ -222,9 +270,8 @@
            !this.orderNeedsCheck;
                 },
                 nameError: function () {
-                    return this.order.firstName.length > 0 || this.order.lastName.length > 0
-                        ? !this.nameValid
-                        : false
+                    return (this.order.firstName.length > 0 && !/^[A-Za-z]+$/.test(this.order.firstName)) ||
+                           (this.order.lastName.length > 0 && !/^[A-Za-z]+$/.test(this.order.lastName));
                 },
                 phoneError: function () {
                     return this.order.telephone.length > 0 ? !this.phoneValid : false
@@ -234,20 +281,56 @@
                 this.fetchData()
             },
             methods: {
-                async fetchData() {
-                    try {
-                        const url = BASE_URL + "/lessons";
-                        let response = await fetch(url);
-                        if (!response.ok) {
-                            throw new Error("HTTP " + response.status);
-                        }
-                        this.lessons = await response.json();
-                        this.fetchError = "";
-                    } catch (err) {
-                        this.fetchError = "Could not load lessons. Check that the backend is running.";
-                        console.error(err);
-                    }
-                },
+                async searchLessons() {
+    try {
+        this.searchError = "";
+
+        const url = BASE_URL + "/search?q=" +
+                    encodeURIComponent(this.searchText);
+
+        let response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("Search failed");
+        }
+
+        let results = await response.json();
+
+        this.searchIds = results.map(lesson => lesson._id);
+
+    } catch (err) {
+        console.error(err);
+        this.searchError = "Could not search lessons.";
+    }
+},
+
+clearSearch() {
+    this.searchText = "";
+    this.searchIds = null;
+    this.searchError = "";
+},
+              async fetchData() {
+    try {
+        const url = BASE_URL + "/lessons";
+
+        console.log("Fetching lessons from:", url);
+
+        let response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error("HTTP error: " + response.status);
+        }
+
+        this.lessons = await response.json();
+        this.fetchError = "";
+
+        console.log("Lessons received:", this.lessons);
+
+    } catch (err) {
+        this.fetchError = "Error loading lessons: " + err.message;
+        console.error(err);
+    }
+},
                 addToCart(lesson) {
                     if (lesson.space > 0) {
                         this.cart.push(lesson._id)
@@ -348,6 +431,7 @@ async placeOrder() {
 
         this.showProduct = true;
         this.orderConfirmed = true;
+        this.clearSearch();
 
         await this.fetchData();
 
